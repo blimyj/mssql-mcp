@@ -62,13 +62,44 @@ export async function runQuery(db: DbEntry, cleanSql: string, maxRows: number) {
   };
 }
 
-export async function runAnalyze(
-  db: DbEntry,
-  cleanSql: string,
-  maxRows: number,
-  includePlanXml: boolean
-) {
-  const pool = await getPool(db);
+/** Error 262: "SHOWPLAN permission denied in database '...'". */
+const isShowplanDenied = (err: any) =>
+  err?.number === 262 || /SHOWPLAN permission denied/i.test(String(err?.message ?? ''));
+
+const NO_PLAN =
+  'no execution plan was collected (operators, missing_indexes and warnings are omitted). ' +
+  'Timing and io_by_table are complete. ';
+const PLAN_OFF =
+  'Plan collection is off for this database, so ' + NO_PLAN +
+  'An administrator can enable it with "showplan": true (or MSSQL_SHOWPLAN=true) ' +
+  'if the login has SHOWPLAN permission.';
+const PLAN_DENIED =
+  'The login lacks SHOWPLAN permission, so ' + NO_PLAN + 'To enable plans: GRANT SHOWPLAN TO <user>.';
+
+/** Per database: whether the login may collect plans. Asked once, then remembered. */
+const showplanAllowed = new Map<string, boolean>();
+
+async function canShowplan(db: DbEntry): Promise<boolean> {
+  const known = showplanAllowed.get(db.name);
+  if (known !== undefined) return known;
+  let allowed = true; // if the probe itself fails, try the plan and let error 262 decide
+  try {
+    const pool = await getPool(db);
+    const r: any = await pool
+      .request()
+      .query("SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'SHOWPLAN') AS ok");
+    allowed = r.recordset?.[0]?.ok !== 0;
+  } catch {
+    /* keep the optimistic default */
+  }
+  showplanAllowed.set(db.name, allowed);
+  return allowed;
+}
+
+/** Run the statement with statistics on; `withPlan` adds STATISTICS XML (needs SHOWPLAN). */
+async function runWithStats(db: DbEntry, cleanSql: string, withPlan: boolean) {
+  // Separate pools, so these session settings never reach a connection `query` uses.
+  const pool = await getPool(db, withPlan ? 'plan' : 'stats');
   const request = pool.request();
 
   // STATISTICS IO / TIME arrive on the info-message channel, separate from rows.
@@ -78,17 +109,39 @@ export async function runAnalyze(
   });
 
   const batch = [
-    'SET STATISTICS XML ON;',
+    ...(withPlan ? ['SET STATISTICS XML ON;'] : []),
     'SET STATISTICS IO ON;',
     'SET STATISTICS TIME ON;',
     cleanSql + ';',
-    'SET STATISTICS XML OFF;',
+    ...(withPlan ? ['SET STATISTICS XML OFF;'] : []),
     'SET STATISTICS IO OFF;',
     'SET STATISTICS TIME OFF;',
   ].join('\n');
 
   const result: any = await request.query(batch);
-  const recordsets: any[] = result.recordsets ?? [];
+  return { recordsets: (result.recordsets ?? []) as any[], infos };
+}
+
+export async function runAnalyze(
+  db: DbEntry,
+  cleanSql: string,
+  maxRows: number,
+  includePlanXml: boolean
+) {
+  // Plans are opt-in, and optional even then: without SHOWPLAN the query still runs
+  // and reports IO and timing.
+  let withPlan = db.showplan && (await canShowplan(db));
+  let run;
+  try {
+    run = await runWithStats(db, cleanSql, withPlan);
+  } catch (err) {
+    // The probe covers the connected database only; a cross-database query can still be
+    // denied. Retry without the plan, but only where a second run cannot repeat a write.
+    if (!withPlan || !isShowplanDenied(err) || !db.readonly) throw err;
+    withPlan = false;
+    run = await runWithStats(db, cleanSql, false);
+  }
+  const { recordsets, infos } = run;
 
   let planXml: string | null = null;
   const data: any[] = [];
@@ -111,6 +164,7 @@ export async function runAnalyze(
     operators: plan?.operators,
     missing_indexes: plan?.missing_indexes,
     warnings: plan?.warnings,
+    ...(withPlan ? {} : { plan_unavailable: db.showplan ? PLAN_DENIED : PLAN_OFF }),
     ...(includePlanXml ? { plan_xml: planXml } : {}),
   };
 }

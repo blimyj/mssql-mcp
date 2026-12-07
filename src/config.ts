@@ -34,6 +34,12 @@ export const READONLY = !writesEnabled(process.env.MSSQL_READONLY);
  */
 export const PRETTY = (process.env.MSSQL_OUTPUT ?? 'compact').toLowerCase() === 'pretty';
 
+/**
+ * Global default for collecting execution plans in analyze_query. Off unless set: plans
+ * need the SHOWPLAN permission, which a plain read-only login does not have.
+ */
+const SHOWPLAN = bool(process.env.MSSQL_SHOWPLAN, false);
+
 /** Schemas hidden from every database, on top of each entry's own list. */
 const GLOBAL_EXCLUDED = list(process.env.MSSQL_EXCLUDE_SCHEMAS);
 
@@ -48,6 +54,8 @@ export interface DbEntry {
   /** Full notes (how to query it, codes, key tables). Shown only by describe_database. */
   description?: string;
   readonly: boolean;
+  /** Whether analyze_query collects the execution plan (needs SHOWPLAN). Default false. */
+  showplan: boolean;
   /** Lower-cased schema names hidden from listings and blocked in queries. */
   excludeSchemas: string[];
   /** Whether a tool call may reveal excluded schemas with includeExcludedSchemas=true. */
@@ -70,6 +78,8 @@ interface RawEntry {
   trustServerCertificate?: boolean;
   /** Only an explicit false enables writes; see writesEnabled. */
   readonly?: boolean | string;
+  /** Collect execution plans in analyze_query; the login needs SHOWPLAN. */
+  showplan?: boolean | string;
   excludeSchemas?: string[];
   allowExcludedOverride?: boolean;
   summary?: string;
@@ -116,6 +126,7 @@ function toEntry(name: string, raw: RawEntry, baseDir: string): DbEntry {
     name,
     ...describeFields(raw, baseDir),
     readonly: raw.readonly === undefined || raw.readonly === null ? READONLY : !writesEnabled(raw.readonly),
+    showplan: bool(raw.showplan, SHOWPLAN),
     excludeSchemas: [...GLOBAL_EXCLUDED, ...(raw.excludeSchemas ?? [])].map((s) =>
       s.toLowerCase()
     ),

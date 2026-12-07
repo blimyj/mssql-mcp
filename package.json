@@ -1,6 +1,6 @@
 {
   "name": "mssql-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only MSSQL MCP server with SSMS-style query performance analysis",
   "type": "module",
   "bin": {

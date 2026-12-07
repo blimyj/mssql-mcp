@@ -20,7 +20,7 @@ It provides two main capabilities:
 | `list_databases` | List the configured databases and their notes. |
 | `describe_database` | One-call schema overview: notes, then one line per table/view with columns, keys and row counts. |
 | `query` | Run a single `SELECT` and return the rows as JSON. |
-| `analyze_query` | Run a `SELECT` with statistics collection enabled and return performance metrics. |
+| `analyze_query` | Run a `SELECT` with statistics collection enabled and return performance metrics. Execution plans are [opt-in](#execution-plans-are-opt-in). |
 | `list_tables` | List tables and views in the current database. |
 | `describe_table` | Column names, types, nullability, and defaults for a table. |
 
@@ -249,6 +249,22 @@ it matches the Messages tab in SQL Server Management Studio.
 Operators are returned in tree order. Each carries `node_id`, `parent_node_id`,
 and `depth`. The root (`node_id` 0) is the final step and runs last; the deepest
 leaf runs first and feeds its parent up toward the root.
+
+### Execution plans are opt-in
+
+By default `analyze_query` does not collect the execution plan, because that
+needs the `SHOWPLAN` permission, which `db_datareader` does not include. It
+returns rows, `timing` and `io_by_table`, plus a `plan_unavailable` note;
+`statement`, `operators`, `missing_indexes` and `warnings` are omitted.
+
+To get the full output shown above:
+
+1. Run `GRANT SHOWPLAN TO reporting_user;` in the database.
+2. Set `"showplan": true` on the database in `databases.json` (or in
+   `defaults`), or `MSSQL_SHOWPLAN=true` in `.env` for every database.
+
+If plans are enabled but the login turns out not to have the permission, the
+query still runs and the result comes back without the plan.
 
 ## Logging
 

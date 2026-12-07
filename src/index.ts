@@ -139,9 +139,10 @@ server.registerTool(
   {
     title: 'Run a query with SSMS-style performance stats',
     description:
-      'Execute a SELECT under SET STATISTICS XML/IO/TIME and return structured performance ' +
-      'data: per-operator estimated vs actual rows, logical/physical reads, statement timing, ' +
-      'missing-index suggestions, and plan warnings. Use this to explain why a query is slow.' +
+      'Execute a SELECT with statistics collection and return structured performance data: ' +
+      'statement timing and logical/physical reads per table. Where plan collection is enabled ' +
+      'it adds per-operator estimated vs actual rows, missing-index suggestions and plan ' +
+      'warnings. Use this to explain why a query is slow.' +
       rateNote,
     inputSchema: {
       ...dbArg,
@@ -189,6 +190,7 @@ server.registerTool(
         ...(d.excludeSchemas.length
           ? { excluded_schemas: d.excludeSchemas, override_allowed: d.allowExcludedOverride }
           : {}),
+        showplan: d.showplan,
         ...(d.summary ? { summary: d.summary } : {}),
       })),
     })
