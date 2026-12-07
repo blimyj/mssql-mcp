@@ -30,7 +30,7 @@ only `SELECT` and `WITH` statements are permitted. See [Security](#security).
 
 ## Requirements
 
-- Node.js 18 or later. Install the LTS build from <https://nodejs.org> and
+- Node.js 20 or later. Install the LTS build from <https://nodejs.org> and
   confirm with `node -v`.
 - Network access from this machine to the SQL Server. The default port is TCP
   1433; make sure any firewall between the two allows it.
@@ -90,20 +90,27 @@ The client starts the server as a subprocess and communicates over standard
 input/output. Credentials stay in `.env`; the client configuration holds no
 secrets.
 
-opencode (`opencode.json`):
+opencode 2 (`opencode.json`):
 
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "mssql": {
-      "type": "local",
-      "command": ["node", "C:\\Tools\\mssql-mcp\\dist\\index.js"],
-      "enabled": true
+    "servers": {
+      "mssql": {
+        "type": "local",
+        "command": ["node", "C:\\Tools\\mssql-mcp\\dist\\index.js"]
+      }
     }
   }
 }
 ```
+
+Run `opencode mcp list` in that folder to confirm it shows `mssql` as connected.
+The server speaks the 2026-07-28 MCP revision that opencode 2 prefers, and still
+accepts the older `initialize` handshake from other clients.
+On opencode 1, put `"mssql": { ... }` directly under `"mcp"` instead of under
+`"servers"`.
 
 Claude Code (`.mcp.json`):
 

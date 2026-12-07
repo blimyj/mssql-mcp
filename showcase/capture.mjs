@@ -4,8 +4,8 @@
 // Each scenario starts the server once per config variant (via MSSQL_CONFIG and
 // env overrides) and records the real responses, so the page shows exactly how
 // each setting changes what an agent sees.
-import { Client } from '../node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
-import { StdioClientTransport } from '../node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 
 const here = (p) => new URL(p, import.meta.url).pathname;
